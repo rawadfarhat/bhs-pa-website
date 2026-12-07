@@ -10,9 +10,18 @@ $bannerStmt = db()->prepare("SELECT id FROM attachments WHERE entity_type='event
 $bannerStmt->execute([$eventId]);
 $bannerId = (int) ($bannerStmt->fetchColumn() ?: 0);
 $introduction = renderEventIntroduction($event, $bannerId);
-$photos = !empty($event['publish_photos']) ? publicEventPhotos($eventId) : [];
+$photos = [];
+$photoCount = 0;
+if (!empty($event['publish_photos'])) {
+    try {
+        $photoCount = publicEventPhotoCount($eventId);
+        $photos = $photoCount > 0 ? publicEventPhotos($eventId) : [];
+    } catch (Throwable $error) {
+        if (class_exists(App\Services\LoggingService::class)) App\Services\LoggingService::caught('events', 'website.gallery.initial_failed', __LINE__, 'error', $error);
+    }
+}
 $attachments = publicEventAttachments($eventId);
-$galleryHtml = renderEventGallery($event, $photos);
+$galleryHtml = renderEventGallery($event, $photos, $photoCount);
 $renderedContent = renderPublicEventContent($event['events_page_content_html'] ?? '', $attachments, $galleryHtml);
 $collection = App\Services\EventDataCollectionService::configuration($event['data_collection_config'] ?? null);
 $content = replaceEventFormPlaceholder($renderedContent['html'], $collection);
@@ -44,5 +53,5 @@ require __DIR__ . '/includes/header.php';
 <?php endif; ?>
 <?php if ($galleryHtml !== '' && !$galleryPlaced): ?><section class="section section-tint"><div class="shell"><?= $galleryHtml ?></div></section><?php endif; ?>
 <?php if ($collection['enabled']): ?><?= renderEventCollectionForm($event, $collection) ?><script src="<?= e(url('assets/event-collection.js?v=8')) ?>" defer></script><?php endif; ?>
-<script src="<?= e(url('assets/event-gallery.js?v=2')) ?>" defer></script>
+<?php if ($galleryHtml !== ''): ?><script src="<?= e(url('assets/event-gallery.js?v=3')) ?>" defer></script><?php endif; ?>
 <?php require __DIR__ . '/includes/footer.php'; ?>

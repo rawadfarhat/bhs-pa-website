@@ -143,3 +143,40 @@
 .contact-form .form-status.success strong {
     color: var(--theme-success);
 }
+.event-gallery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-block: 8px;
+}
+.event-gallery-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 1px solid var(--theme-border);
+    border-radius: 8px;
+    background: var(--theme-surface);
+    color: var(--theme-heading);
+    text-decoration: none;
+    cursor: pointer;
+}
+.event-gallery-action:hover { background: var(--theme-surface-alt); }
+.event-gallery-action:focus-visible {
+    outline: 3px solid var(--theme-focus);
+    outline-offset: 2px;
+}
+.event-gallery-action:disabled { opacity: .55; cursor: not-allowed; }
+.event-gallery-action[hidden] { display: none; }
+.event-gallery-dialog figure { grid-template-rows: minmax(0, 1fr) auto auto; }
+.event-gallery-dialog-thumbs { justify-content: safe center; }
+.event-gallery-dialog-thumbs:empty { display: none; }
+.event-gallery-block img:not([src]) { visibility: hidden; }
+
+@media (max-width: 600px) {
+    .event-gallery-actions .event-gallery-action { width: 100%; }
+    .event-gallery-dialog-thumbs { justify-content: flex-start; }
+}

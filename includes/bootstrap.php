@@ -152,22 +152,32 @@ function publicEvent(int $id): ?array
     }
 }
 
-function publicEventPhotos(int $eventId): array
+const EVENT_GALLERY_PAGE_SIZE = 8;
+const PUBLIC_EVENT_GALLERY_PHOTOS = "a.entity_type='event_photo' AND a.entity_id=:event_id
+    AND a.mime_type IN ('image/jpeg','image/png','image/webp') AND e.deleted_at IS NULL
+    AND e.status='active' AND e.publish_to_website=1 AND e.publish_photos=1";
+
+function publicEventPhotoCount(int $eventId): int
 {
-    try {
-        $stmt = db()->prepare("SELECT a.id,a.file_name,a.image_width,a.image_height,
-            COALESCE((SELECT v.width FROM attachment_image_variants v WHERE v.attachment_id=a.id AND v.variant='medium'),a.image_width) display_width,
-            COALESCE((SELECT v.height FROM attachment_image_variants v WHERE v.attachment_id=a.id AND v.variant='medium'),a.image_height) display_height
-            FROM attachments a INNER JOIN events e ON e.id=a.entity_id
-            WHERE a.entity_type='event_photo' AND a.entity_id=:event_id AND a.mime_type IN ('image/jpeg','image/png','image/webp')
-              AND e.deleted_at IS NULL AND e.status='active' AND e.publish_to_website=1 AND e.publish_photos=1
-            ORDER BY a.id ASC");
-        $stmt->execute(['event_id' => $eventId]);
-        return $stmt->fetchAll();
-    } catch (Throwable $error) {
-        error_log('Public event photo query failed: ' . $error->getMessage());
-        return [];
-    }
+    if (class_exists(App\Services\LoggingService::class)) App\Services\LoggingService::info('events', 'website.gallery.count', [], 8);
+    $stmt = db()->prepare('SELECT COUNT(*) FROM attachments a JOIN events e ON e.id=a.entity_id WHERE ' . PUBLIC_EVENT_GALLERY_PHOTOS);
+    $stmt->execute(['event_id' => $eventId]);
+    return (int) $stmt->fetchColumn();
+}
+
+function publicEventPhotos(int $eventId, int $offset = 0): array
+{
+    $log = class_exists(App\Services\LoggingService::class);
+    if ($log) App\Services\LoggingService::info('events', 'website.gallery.page.start', [], 3);
+    $stmt = db()->prepare("SELECT a.id,t.sha256 AS thumbnail_version FROM attachments a JOIN events e ON e.id=a.entity_id
+        LEFT JOIN attachment_image_variants t ON t.attachment_id=a.id AND t.variant='thumbnail'
+        WHERE " . PUBLIC_EVENT_GALLERY_PHOTOS . ' ORDER BY a.id ASC LIMIT ' . EVENT_GALLERY_PAGE_SIZE . ' OFFSET :offset');
+    $stmt->bindValue('event_id', $eventId, PDO::PARAM_INT);
+    $stmt->bindValue('offset', $offset, PDO::PARAM_INT);
+    $stmt->execute();
+    $photos = $stmt->fetchAll();
+    if ($log) App\Services\LoggingService::info('events', 'website.gallery.page.complete', ['count' => count($photos)], 3);
+    return $photos;
 }
 
 function publicEventAttachments(int $eventId): array
@@ -239,36 +249,46 @@ function replaceEventAttachmentPlaceholders(string $html, array $attachments): s
     return $html;
 }
 
-function renderEventGallery(array $event, array $photos): string
+function renderEventGallery(array $event, array $photos, ?int $count = null): string
 {
-    if ($photos === []) return '';
+    $log = class_exists(App\Services\LoggingService::class);
+    if ($log) App\Services\LoggingService::info('events', 'website.gallery.render.start', [], 3);
+    if ($photos === []) {
+        if ($log) App\Services\LoggingService::info('events', 'website.gallery.render.empty', [], 8);
+        return '';
+    }
+    $count ??= count($photos);
+    $initial = json_encode($photos, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
     ob_start();
     ?>
-    <section class="event-gallery-block" aria-label="<?= e($event['name']) ?> photo gallery" data-event-gallery>
-        <div class="event-gallery-heading"><h2>Photo gallery</h2><p>Scroll through the thumbnails or select one to open the gallery.</p></div>
-        <div class="event-thumbnail-strip" aria-label="Event photo thumbnails">
-            <?php foreach ($photos as $index => $photo): $base = 'event-photo.php?id=' . (int) $photo['id'] . '&variant='; ?>
-                <button class="event-gallery-thumb" type="button" data-gallery-index="<?= $index ?>" data-medium="<?= e(url($base . 'medium')) ?>" data-large="<?= e(url($base . 'large')) ?>" data-alt="<?= e($event['name']) ?> photo <?= $index + 1 ?>" aria-label="Open <?= e($event['name']) ?> photo <?= $index + 1 ?>">
-                    <img src="<?= e(url($base . 'thumbnail')) ?>" width="480" height="320" alt="<?= e($event['name']) ?> photo <?= $index + 1 ?>" loading="lazy" decoding="async">
-                </button>
-            <?php endforeach; ?>
+    <section class="event-gallery-block" aria-label="<?= e($event['name']) ?> photo gallery" data-event-gallery
+        data-event-name="<?= e($event['name']) ?>" data-total="<?= $count ?>" data-page-size="<?= EVENT_GALLERY_PAGE_SIZE ?>"
+        data-page-url="<?= e(url('event-gallery.php?id=' . (int) ($event['id'] ?? 0))) ?>" data-photo-url="<?= e(url('event-photo.php')) ?>">
+        <script type="application/json" data-gallery-initial><?= $initial ?></script>
+        <div class="event-gallery-heading"><h2>Photo gallery</h2></div>
+        <div class="event-thumbnail-strip" aria-label="Event photo thumbnails"></div>
+        <div class="event-gallery-actions">
+            <button class="event-gallery-action" type="button" data-gallery-more hidden><span aria-hidden="true">↓</span> Load more photos</button>
+            <span data-gallery-status role="status"></span>
         </div>
         <dialog class="event-gallery-dialog" aria-label="<?= e($event['name']) ?> expanded photo gallery">
             <div class="event-gallery-dialog-shell">
                 <button class="event-gallery-close" type="button" data-gallery-close aria-label="Close photo gallery">×</button>
                 <button class="event-gallery-nav event-gallery-previous" type="button" data-gallery-previous aria-label="Previous photo">‹</button>
-                <figure><div class="event-gallery-photo"><img alt=""></div><figcaption aria-live="polite"></figcaption></figure>
+                <figure>
+                    <div class="event-gallery-photo"><img alt=""></div>
+                    <figcaption aria-live="polite"></figcaption>
+                    <a class="event-gallery-action" data-gallery-large target="_blank" rel="noopener" hidden><span aria-hidden="true">↗</span> View large<span class="sr-only"> (opens in a new tab)</span></a>
+                </figure>
                 <button class="event-gallery-nav event-gallery-next" type="button" data-gallery-next aria-label="Next photo">›</button>
-                <div class="event-gallery-dialog-thumbs" aria-label="Choose a photo">
-                    <?php foreach ($photos as $index => $photo): $base = 'event-photo.php?id=' . (int) $photo['id'] . '&variant='; ?>
-                        <button type="button" data-dialog-gallery-index="<?= $index ?>" aria-label="Show photo <?= $index + 1 ?>"><img src="<?= e(url($base . 'thumbnail')) ?>" width="120" height="80" alt="" loading="lazy" decoding="async"></button>
-                    <?php endforeach; ?>
-                </div>
+                <div class="event-gallery-dialog-thumbs" aria-label="Choose a photo"></div>
             </div>
         </dialog>
     </section>
     <?php
-    return (string) ob_get_clean();
+    $html = (string) ob_get_clean();
+    if ($log) App\Services\LoggingService::info('events', 'website.gallery.render.complete', [], 3);
+    return $html;
 }
 
 /** @return array{html:string,styles:string,gallery_placed:bool} */

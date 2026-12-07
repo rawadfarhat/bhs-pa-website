@@ -26,11 +26,12 @@ websiteEventAssert(str_contains($header, 'nav-submenu') && str_contains($header,
 websiteEventAssert(str_contains($bootstrap, "status='active'") && str_contains($bootstrap, 'publish_to_website=1'), 'Public event queries must enforce visibility.');
 websiteEventAssert(str_contains($detail, 'renderPublicEventContent') && str_contains($detail, 'renderEventGallery'), 'The image gallery placeholder must be replaced at its content position.');
 websiteEventAssert(str_contains($endpoint, "publish_photos=1") && str_contains($endpoint, "publish_to_website=1") && str_contains($endpoint, "status='active'"), 'Photo delivery must enforce public event authorization.');
-websiteEventAssert(str_contains($endpoint, "['thumbnail','medium','large']") && str_contains($endpoint, 'HTTP_IF_NONE_MATCH') && str_contains($endpoint, 'http_response_code(304)'), 'Photo delivery needs a fixed variant allowlist and conditional caching.');
-websiteEventAssert(str_contains($endpoint, '$photo[\'variant_blob\'] ?? $photo[\'source_blob\']'), 'Existing photos need source compatibility fallback.');
+websiteEventAssert(str_contains($endpoint, "['thumbnail', 'medium', 'large']") && str_contains($endpoint, 'HTTP_IF_NONE_MATCH') && str_contains($endpoint, 'http_response_code(304)'), 'Photo delivery needs a fixed variant allowlist and conditional caching.');
+websiteEventAssert(str_contains($endpoint, 'SELECT v.file_blob') && str_contains($endpoint, 'SELECT a.file_blob') && !str_contains($endpoint, 'a.file_blob,'), 'Photo delivery must read only the selected variant or its original fallback.');
 websiteEventAssert(str_contains($attachmentEndpoint, "entity_type='event_attachment'") && str_contains($attachmentEndpoint, 'publish_to_website=1'), 'Attachment delivery must be scoped to public event attachments.');
-$gallery = renderEventGallery(['name' => 'Autumn Fair'], [['id' => 11], ['id' => 12]]);
-websiteEventAssert(str_contains($gallery, 'event-thumbnail-strip') && str_contains($gallery, 'variant=thumbnail') && str_contains($gallery, 'loading="lazy"') && str_contains($gallery, 'decoding="async"'), 'The initial gallery must be a scrollable lazy thumbnail gallery.');
+$gallery = renderEventGallery(['id' => 6, 'name' => 'Autumn Fair'], [['id' => 11], ['id' => 12]], 70);
+websiteEventAssert(str_contains($gallery, 'event-thumbnail-strip') && str_contains($gallery, 'data-total="70"') && str_contains($gallery, 'data-gallery-more') && !str_contains($gallery, 'src='), 'The initial gallery must expose paged metadata without starting image downloads from HTML.');
+websiteEventAssert(str_contains($galleryScript, 'active < maxDownloads') && str_contains($galleryScript, 'const maxDownloads = 3'), 'The photo strip and viewer must share a three-download queue.');
 websiteEventAssert(str_contains($gallery, 'event-gallery-dialog') && str_contains($gallery, 'data-gallery-previous') && str_contains($gallery, 'data-gallery-next'), 'The expanded gallery needs previous and next carousel controls.');
 websiteEventAssert(str_contains($galleryScript, 'ArrowLeft') && str_contains($galleryScript, 'ArrowRight') && str_contains($galleryScript, 'showModal()'), 'The carousel must support keyboard navigation and a modal viewer.');
 $attachmentContent = replaceEventAttachmentPlaceholders('<p>{attachment:Agenda.pdf}</p>', [['id' => 42, 'file_name' => 'Agenda.pdf']]);
