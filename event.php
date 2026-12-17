@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/includes/bootstrap.php';
 require __DIR__ . '/includes/event-collection.php';
 eventCollectionSession();
+header('Content-Type: text/html; charset=UTF-8');
 $eventId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0;
 $event = publicEvent($eventId);
 if ($event === null) { http_response_code(404); $pageTitle = 'Event not found | BHS Parents Association'; $activePage = ''; require __DIR__ . '/includes/header.php'; echo '<section class="section"><div class="shell narrow"><h1>Event not found</h1><p>This event is unavailable or is no longer published.</p></div></section>'; require __DIR__ . '/includes/footer.php'; exit; }

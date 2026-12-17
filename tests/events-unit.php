@@ -50,6 +50,11 @@ websiteEventAssert(!str_contains($renderedContent['html'], '{image_gallery}'), '
 $safeHtml = safeEventHtml('<p onclick="bad()">Welcome <strong>families</strong><script>alert(1)</script><a href="javascript:bad()">link</a></p>');
 websiteEventAssert(str_contains($safeHtml, '<strong>families</strong>') && !str_contains($safeHtml, 'onclick') && !str_contains($safeHtml, '<script') && !str_contains($safeHtml, 'javascript:'), 'Published event HTML must be sanitized.');
 
+$festive = renderPublicEventContent('<h2>&#127876; &#10052;&#65039; 🎅</h2><a href="tel:+96170337730">&#128222;</a> &lt;script&gt;?', [], '')['html'];
+websiteEventAssert(str_contains($festive, '🎄 ❄️ 🎅') && str_contains($festive, '📞') && str_contains($festive, 'href="tel:+96170337730"'),
+    'Event HTML must render numeric references, emoji sequences and raw UTF-8 with telephone links.');
+websiteEventAssert(str_contains($festive, '&lt;script&gt;?'), 'Escaped text and literal question marks must survive without becoming markup.');
+
 $phoneLinks = renderPublicEventContent(<<<'HTML'
 <a href="tel:+96181003766">+961 81 003 766</a>
 <a href="tel:+96181003766;ext=1">Extension</a>
